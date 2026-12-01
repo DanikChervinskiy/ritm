@@ -1,7 +1,7 @@
 import { state, commit, uid } from '../store.js';
 import { ui, header, habitIcon } from '../ui.js';
 import { today, addDays, weekStart, weekDays, esc, icon, fmtLongDate, plural, HABIT_ICONS, guessIcon } from '../util.js';
-import { renderSortable, categorySelect, categoryManager } from '../categories.js';
+import { renderSortable, categorySelect } from '../categories.js';
 import { status, cycleStatus, streak, bestStreak, rate, overallRate, isDue, hasDays, daysLabel, WD_NAMES } from '../logic.js';
 
 const WEEKS = 15;
@@ -96,8 +96,7 @@ export function render() {
         <label class="field"><span>Категория новой привычки</span>${categorySelect('habit', ui.habitNewCat || '', { name: 'categoryId', id: 'newHabitCat' })}</label>
       </form>
     </section>
-  </div>
-  ${categoryManager('habit', 'habitCats', ui)}`;
+  </div>`;
 }
 
 export const actions = {

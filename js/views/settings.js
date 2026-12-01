@@ -4,6 +4,7 @@ import { ui, header } from '../ui.js';
 import { VERSION } from '../version.js';
 import { esc, icon, download, today, toast, fmtTime } from '../util.js';
 import { applyTheme } from '../theme.js';
+import { categoryManager } from '../categories.js';
 import { sync, signInGoogle, signInEmail, signUpEmail, resetPassword, signOutCloud, syncNow, loadCloudBackups, restoreCloudBackup, errText } from '../sync.js';
 
 const STATUS = {
@@ -83,6 +84,15 @@ export function render() {
   </form>
 
   ${cloudCard()}
+
+  <span class="label" style="padding:8px 6px 0">Главная</span>
+  <section class="card" style="gap:0;padding:4px 14px">
+    ${sw('mergeToday', 'Привычки и задачи одним списком', state.settings.mergeToday ? 'на «Главной» одна карточка «На день»' : 'сейчас — отдельные карточки «Привычки» и «Задачи дня»')}
+  </section>
+
+  <span class="label" style="padding:8px 6px 0">Категории</span>
+  ${categoryManager('habit', 'habitCats', ui, 'Категории привычек')}
+  ${categoryManager('goal', 'goalCats', ui, 'Категории целей и задач')}
 
   <span class="label" style="padding:8px 6px 0">Внешний вид</span>
   <section class="card" style="gap:0;padding:4px 14px">

@@ -154,6 +154,29 @@ export function isGoalDone(g) {
 // («серия~период»), поэтому телефон и компьютер не создадут дублей.
 export const REPEAT_TEXT = { day: 'каждый день', week: 'каждую неделю', month: 'каждый месяц', year: 'каждый год' };
 export const seriesOf = (g) => g.seriesId || g.id;
+// Задачи дня (с v0.13.0) могут повторяться не каждый день: g.repeatEvery = 'week' (g.repeatDay = 1…7, 1 — пн)
+// или 'month' (g.repeatDay = 1…31; если в месяце меньше дней — в последний день месяца).
+const WD_EVERY = ['по понедельникам', 'по вторникам', 'по средам', 'по четвергам', 'по пятницам', 'по субботам', 'по воскресеньям'];
+export const daysInMonth = (day) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0).getDate();
+export function repeatFits(g, day) {
+  if (g.horizon !== 'day' || !g.repeatEvery) return true;
+  if (g.repeatEvery === 'week') return weekdayOf(day) === g.repeatDay;
+  if (g.repeatEvery === 'month') return Number(day.slice(8, 10)) === Math.min(g.repeatDay, daysInMonth(day));
+  return true;
+}
+// Режим повтора: 'none' | 'every' (каждый период) | 'week' | 'month'.
+export const repeatMode = (g) => (!g.repeat ? 'none' : g.horizon === 'day' && g.repeatEvery ? g.repeatEvery : 'every');
+export function repeatLabel(g) {
+  if (g.horizon === 'day' && g.repeatEvery === 'week') return WD_EVERY[g.repeatDay - 1] || 'каждую неделю';
+  if (g.horizon === 'day' && g.repeatEvery === 'month') return `каждое ${g.repeatDay}-е число`;
+  return REPEAT_TEXT[g.horizon];
+}
+// Подписи режимов для задачи на дату day.
+export function repeatChoices(day) {
+  const wd = weekdayOf(day), dom = Number(day.slice(8, 10));
+  return [['none', 'Один раз', 'только в этот день'], ['every', 'Каждый день', 'появляется снова каждый день'],
+    ['week', 'Каждую неделю', WD_EVERY[wd - 1]], ['month', 'Каждый месяц', `каждое ${dom}-е число${dom > 28 ? ' (в коротком месяце — последний день)' : ''}`]];
+}
 export function ensureRepeats(s, day = today(), dry = false) {
   const latest = new Map();
   for (const g of s.goals) {
@@ -166,13 +189,15 @@ export function ensureRepeats(s, day = today(), dry = false) {
     if (!g.repeat) continue;
     const p = periodKey(g.horizon, day);
     if (g.period >= p) continue;
+    if (!repeatFits(g, day)) continue; // задача дня по дням недели / числу месяца — не в этот день
     const id = seriesOf(g) + '~' + p;
     if (s.goals.some((x) => x.id === id)) continue;
     n++;
     if (dry) continue;
     s.goals.push({
       id, title: g.title, horizon: g.horizon, period: p, target: g.target || null, current: 0, done: false,
-      parentId: null, created: g.created || 0, repeat: true, seriesId: seriesOf(g), ...(g.categoryId ? { categoryId: g.categoryId } : {})
+      parentId: null, created: g.created || 0, repeat: true, seriesId: seriesOf(g), ...(g.categoryId ? { categoryId: g.categoryId } : {}),
+      ...(g.repeatEvery ? { repeatEvery: g.repeatEvery, repeatDay: g.repeatDay } : {})
     });
   }
   return n;

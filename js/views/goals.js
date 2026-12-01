@@ -1,8 +1,9 @@
 import { state, commit, uid } from '../store.js';
 import { ui, header, checkBtn } from '../ui.js';
 import { today, periodKey, periodTitle, shiftDay, esc, icon, parseNum, plural, parseDate, weekDays, fmtShortDate, toast } from '../util.js';
-import { renderGrouped, categorySelect, categoryManager } from '../categories.js';
-import { goalsFor, goalProgress, isGoalDone, HORIZONS, parentOptions, REPEAT_TEXT, seriesOf } from '../logic.js';
+import { renderGrouped } from '../categories.js';
+import { openSheet } from '../goalSheet.js';
+import { goalsFor, goalProgress, isGoalDone, HORIZONS, parentOptions, REPEAT_TEXT, seriesOf, repeatLabel } from '../logic.js';
 
 // Границы календарного периода: весь год, весь месяц, неделя пн–вс, день.
 function bounds(hz, day) {
@@ -42,7 +43,7 @@ export function render() {
     const parent = g.parentId ? state.goals.find((x) => x.id === g.parentId) : null;
     const children = state.goals.filter((x) => x.parentId === g.id).length;
     const linkText = parent ? `→ ${esc(parent.title)}` : children ? `${children} ${plural(children, 'подзадача', 'подзадачи', 'подзадач')}` : '';
-    const rep = `<button type="button" class="rep-chip" data-action="goalRepeat" data-id="${g.id}" aria-pressed="${!!g.repeat}" aria-label="${g.repeat ? 'Повторяется ' + REPEAT_TEXT[g.horizon] + '. Нажми, чтобы сделать одноразовой' : 'Одноразовая. Нажми, чтобы повторять ' + REPEAT_TEXT[g.horizon]}">${icon('refresh', 12)}${g.repeat ? REPEAT_TEXT[g.horizon] : 'один раз'}</button>`;
+    const rep = `<button type="button" class="rep-chip" data-action="goalRepeat" data-id="${g.id}" aria-pressed="${!!g.repeat}" aria-label="${g.repeat ? 'Повторяется ' + repeatLabel(g) + '. Нажми, чтобы сделать одноразовой' : 'Одноразовая. Нажми, чтобы повторять ' + REPEAT_TEXT[g.horizon]}">${icon('refresh', 12)}${g.repeat ? repeatLabel(g) : 'один раз'}</button>`;
     const right = g.target
       ? `<div class="row" style="gap:4px">
           <button class="icon-btn" style="width:36px;height:36px" data-action="goalStep" data-id="${g.id}" data-d="-1" aria-label="Минус один">${icon('minus', 16)}</button>
@@ -65,23 +66,7 @@ export function render() {
     </div>`;
   });
 
-  const edit = state.goals.find((g) => g.id === ui.goalEdit);
-  const editForm = edit ? `
-  <form class="card" data-submit="goalSave" aria-label="Изменить цель">
-    <div class="row between"><h2>${edit.horizon === 'day' || edit.horizon === 'week' ? 'Задача' : 'Цель'}</h2><button type="button" class="icon-btn" data-action="goalEditClose" aria-label="Закрыть">${icon('close', 18)}</button></div>
-    <label class="field"><span>Название</span><input class="input" name="title" value="${esc(edit.title)}" required autocomplete="off"></label>
-    <div class="grid2">
-      <label class="field"><span>Категория</span>${categorySelect('goal', edit.categoryId || '')}</label>
-      <label class="field"><span>Цель в числах (необязательно)</span><input class="input" name="target" inputmode="numeric" value="${edit.target || ''}" placeholder="без числа"></label>
-    </div>
-    <div class="list-row" style="border:0;padding:0;min-height:44px"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Повторять ${REPEAT_TEXT[edit.horizon]}</span><span class="small muted">выполнил — в следующем периоде появится снова</span></div>
-      <button type="button" class="switch" role="switch" aria-checked="${!!edit.repeat}" aria-label="Повторять ${REPEAT_TEXT[edit.horizon]}" data-action="goalRepeat" data-id="${edit.id}"><span></span></button></div>
-    <button class="btn">Сохранить</button>
-  </form>` : '';
-
-  const parents = parentOptions(hz, day);
-  const parentName = HORIZONS.find((h) => h.id === HORIZONS.find((x) => x.id === hz).parent)?.name.toLowerCase();
-  const ph = { year: 'Цель на год…', month: 'Цель на месяц…', week: 'Задача на неделю…', day: 'Задача на день…' }[hz];
+  const addLabel = { year: 'Добавить цель', month: 'Добавить цель', week: 'Создать задачу', day: 'Создать задачу' }[hz];
 
   return `
   ${header('Цели', periodTitle(hz, day))}
@@ -95,32 +80,13 @@ export function render() {
     <div class="row between small"><span class="muted">${tinfo.span}</span><span class="muted">${tinfo.note}</span></div>
     <div class="bar" style="height:4px" aria-hidden="true"><i style="width:${Math.round(tinfo.pct * 100)}%;background:var(--muted)"></i></div>
   </div>
-  ${editForm}
   <section class="card ink" aria-label="Итог периода">
     <div class="row between"><span class="label">${HORIZONS.find((h) => h.id === hz).name}: прогресс</span><span class="small muted">${doneN} из ${items.length} готово</span></div>
     <span class="huge">${Math.round(avg * 100)}%</span>
     <div class="bar"><i style="width:${Math.round(avg * 100)}%"></i></div>
   </section>
   <div class="stack">${rows || '<div class="empty">Здесь пока пусто</div>'}</div>
-  <form class="card" data-submit="goalAdd" aria-label="Добавить">
-    <label class="sr-only" for="goalTitle">Название</label>
-    <div class="addbar" style="background:var(--card-2);padding-left:12px">
-      <input id="goalTitle" name="title" placeholder="${ph}" autocomplete="off" required>
-      <button class="icon-btn round ink" aria-label="Добавить" style="width:36px;height:36px">${icon('plus', 16)}</button>
-    </div>
-    <label class="field"><span>Категория</span>${categorySelect('goal', ui.goalNewCat || '')}</label>
-    <div class="list-row" style="border:0;padding:0;min-height:44px"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Повторять ${REPEAT_TEXT[hz]}</span><span class="small muted">${ui.goalNewRepeat ? 'выполнил — в следующем периоде появится снова' : 'одноразовая'}</span></div>
-      <button type="button" class="switch" role="switch" aria-checked="${!!ui.goalNewRepeat}" aria-label="Повторять ${REPEAT_TEXT[hz]}" data-action="goalNewRepeat"><span></span></button></div>
-    <details ${ui.goalForm ? 'open' : ''} data-toggle="goalForm">
-      <summary class="small muted" style="cursor:pointer">Число и связь с целью</summary>
-      <div class="grid2" style="margin-top:10px">
-        <label class="field"><span>Цель в числах (необязательно)</span><input class="input" name="target" inputmode="numeric" placeholder="например, 24"></label>
-        <label class="field"><span>Часть цели (${parentName || '—'})</span>
-          <select class="input" name="parentId" ${parents.length ? '' : 'disabled'}><option value="">без связи</option>${parents.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></label>
-      </div>
-    </details>
-  </form>
-  ${categoryManager('goal', 'goalCats', ui)}`;
+  <button class="btn block" data-action="goalNew">${icon('plus', 16)}${addLabel}</button>`;
 }
 
 export const actions = {
@@ -134,14 +100,14 @@ export const actions = {
       if (g) g.current = Math.max(0, (g.current || 0) + Number(el.dataset.d));
     });
   },
-  goalNewRepeat() { ui.goalNewRepeat = !ui.goalNewRepeat; commit(() => {}); },
+  goalNew() { openSheet({ horizon: ui.goalsHorizon, day: ui.goalsDay }); },
   // Повтор включается/выключается для всей серии: выключил — новые копии больше не появятся.
   goalRepeat(el) {
     const g = state.goals.find((x) => x.id === el.dataset.id);
     if (!g) return;
     const on = !g.repeat;
     commit((s) => {
-      for (const x of s.goals) if (x.horizon === g.horizon && seriesOf(x) === seriesOf(g)) { if (on) x.repeat = true; else delete x.repeat; }
+      for (const x of s.goals) if (x.horizon === g.horizon && seriesOf(x) === seriesOf(g)) { if (on) x.repeat = true; else { delete x.repeat; delete x.repeatEvery; delete x.repeatDay; } }
     });
     toast(on ? `Будет повторяться ${REPEAT_TEXT[g.horizon]}` : 'Теперь одноразовая');
   },
@@ -154,34 +120,5 @@ export const actions = {
       for (const c of s.goals) if (c.parentId === g.id) c.parentId = null;
     });
   },
-  goalEdit(el) { ui.goalEdit = el.dataset.id; commit(() => {}); window.scrollTo({ top: 0, behavior: 'smooth' }); },
-  goalEditClose() { ui.goalEdit = null; commit(() => {}); },
-  goalSave(form) {
-    const title = form.title.value.trim();
-    if (!title) return;
-    const target = parseNum(form.target.value);
-    const c = form.categoryId.value;
-    commit((s) => {
-      const g = s.goals.find((x) => x.id === ui.goalEdit);
-      if (!g) return;
-      g.title = title;
-      g.target = target && target > 0 ? Math.round(target) : null;
-      if (c && c !== '__new') g.categoryId = c; else delete g.categoryId;
-    });
-    ui.goalEdit = null; commit(() => {});
-  },
-  goalAdd(form) {
-    const title = form.title.value.trim();
-    if (!title) return;
-    const target = parseNum(form.target.value);
-    const parentId = form.parentId.value || null;
-    const cat = form.categoryId.value && form.categoryId.value !== '__new' ? form.categoryId.value : null;
-    ui.goalNewCat = cat; // следующая цель — в ту же категорию
-    commit((s) => s.goals.push({
-      id: uid(), title, horizon: ui.goalsHorizon, period: periodKey(ui.goalsHorizon, ui.goalsDay),
-      target: target && target > 0 ? Math.round(target) : null, current: 0, done: false, parentId, created: Date.now(),
-      ...(cat ? { categoryId: cat } : {}), ...(ui.goalNewRepeat ? { repeat: true } : {})
-    }));
-    requestAnimationFrame(() => document.getElementById('goalTitle')?.focus());
-  }
+  goalEdit(el) { openSheet({ id: el.dataset.id }); }
 };

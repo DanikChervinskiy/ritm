@@ -333,7 +333,7 @@ details.after > summary { cursor: pointer; padding: 2px 0; }
 .swatch i { width: 26px; height: 26px; border-radius: 50%; }
 
 .empty { text-align: center; padding: 18px 8px; color: var(--muted); font-size: 14px; }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(16px + var(--safe-t)); z-index: 60; background: var(--ink); color: var(--on-ink); padding: 10px 16px; border-radius: 14px; font-size: 14px; box-shadow: var(--shadow); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(16px + var(--safe-t)); z-index: 70; background: var(--ink); color: var(--on-ink); padding: 10px 16px; border-radius: 14px; font-size: 14px; box-shadow: var(--shadow); }
 details.card > summary { list-style: none; cursor: pointer; font-weight: 600; }
 details.card > summary::-webkit-details-marker { display: none; }
 svg { flex: none; }
@@ -369,3 +369,25 @@ html.sorting-now { -webkit-user-select: none; user-select: none; }
 .goal-mini { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--line); }
 .goal-mini:first-of-type { border-top: 0; }
 .goal-sub { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 2px; }
+
+/* окно создания / правки задачи (v0.13.0) */
+body.sheet-open { overflow: hidden; }
+.sheet-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; overflow-y: auto; overscroll-behavior: contain; }
+.sheet { background: var(--card); color: var(--text); width: 100%; max-width: 560px; border-radius: 28px 28px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; margin-top: 48px; }
+.sheet h2 { font-size: 20px; }
+.sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; }
+.sheet-wrap.anim { animation: sheetFade .2s ease-out; }
+.sheet-wrap.anim .sheet { animation: sheetUp .26s cubic-bezier(.2, .8, .2, 1); }
+@keyframes sheetFade { from { background: rgba(0, 0, 0, 0); } }
+@keyframes sheetUp { from { transform: translateY(100%); } }
+@media (min-width: 1000px) {
+  .sheet-wrap { align-items: center; padding: 24px; }
+  .sheet { border-radius: 28px; margin-top: 0; padding-bottom: 20px; }
+}
+.rep-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rep-grid button { border: 1px solid var(--line); background: var(--card-2); color: var(--text); border-radius: 14px; padding: 10px 12px; text-align: left; display: flex; flex-direction: column; gap: 2px; font: inherit; min-height: 58px; cursor: pointer; }
+.rep-grid button b { font-size: 14px; font-weight: 600; }
+.rep-grid button span { font-size: 12px; color: var(--muted); line-height: 1.25; }
+.rep-grid button[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.rep-grid button[aria-checked="true"] span { color: var(--ink-muted); }
+.sheet input[type="date"] { -webkit-appearance: none; appearance: none; min-height: 44px; }

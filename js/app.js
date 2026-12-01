@@ -7,6 +7,7 @@ import { paint as paintRest, restActions } from './rest.js';
 import { VERSION } from './version.js';
 import { sync, initSync, onSyncChange } from './sync.js';
 import { categoryActions } from './categories.js';
+import { goalSheet, sheetActions } from './goalSheet.js';
 import * as today from './views/today.js';
 import * as habits from './views/habits.js';
 import * as goals from './views/goals.js';
@@ -16,13 +17,14 @@ import * as settings from './views/settings.js';
 import * as stats from './views/stats.js';
 
 const ROUTES = { today, habits, goals, gym, body, stats, settings };
-const actions = { ...restActions, ...categoryActions, openMenu, closeMenu };
+const actions = { ...restActions, ...categoryActions, ...sheetActions, openMenu, closeMenu };
 for (const v of Object.values(ROUTES)) Object.assign(actions, v.actions);
 
 const $view = document.getElementById('view');
 const $side = document.getElementById('sidebar');
 const $tabs = document.getElementById('tabbar');
 const $backdrop = document.getElementById('backdrop');
+const $sheet = document.body.appendChild(document.createElement('div')); // окно задачи — поверх всего, вне #view
 
 function routeFromHash() {
   const r = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'today';
@@ -77,6 +79,8 @@ function render() {
   const scrollY = window.scrollY;
   const focusId = document.activeElement?.id;
   $view.innerHTML = view.render();
+  $sheet.innerHTML = goalSheet();
+  document.body.classList.toggle('sheet-open', !!ui.sheet);
   renderSidebar();
   renderTabs();
   paintRest();
@@ -124,7 +128,7 @@ document.addEventListener('toggle', (e) => {
 $backdrop.addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $side.classList.contains('open')) closeMenu(); });
 
-window.addEventListener('hashchange', () => { closeMenu(); render(); window.scrollTo(0, 0); $view.focus({ preventScroll: true }); });
+window.addEventListener('hashchange', () => { closeMenu(); ui.sheet = null; render(); window.scrollTo(0, 0); $view.focus({ preventScroll: true }); });
 
 // Привычкам из прошлых версий подбираем иконку по названию.
 if (state.habits.some((h) => !h.icon)) commit((s) => s.habits.forEach((h) => { if (!h.icon) h.icon = guessIcon(h.name); }), { render: false });
@@ -203,7 +207,7 @@ let pull = { y0: null, d: 0 };
 const PULL_MAX = 110, PULL_GO = 70;
 function ptrReset() { ptr.style.transition = 'transform .2s, opacity .2s'; ptr.style.transform = ''; ptr.style.opacity = ''; pull = { y0: null, d: 0 }; }
 document.addEventListener('touchstart', (e) => {
-  if (window.scrollY > 0 || $side.classList.contains('open') || e.touches.length > 1 || e.target.closest('input,select,textarea,.chips,[data-sortable]')) { pull.y0 = null; return; }
+  if (window.scrollY > 0 || $side.classList.contains('open') || e.touches.length > 1 || e.target.closest('input,select,textarea,.chips,[data-sortable],.sheet-wrap')) { pull.y0 = null; return; }
   pull = { y0: e.touches[0].clientY, d: 0 };
   ptr.style.transition = 'none';
 }, { passive: true });

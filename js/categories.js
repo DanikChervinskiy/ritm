@@ -66,7 +66,7 @@ function askName(current = '') {
 }
 
 // Карточка управления категориями (переименовать, порядок, удалить, добавить).
-export function categoryManager(kind, toggleKey, ui) {
+export function categoryManager(kind, toggleKey, ui, title = 'Категории') {
   const cats = categoriesOf(kind);
   const rows = cats.map((c) => `<div class="list-row sort-row" style="min-height:44px;padding:6px 0;gap:8px" data-sort-item="${c.id}">
       <span class="drag-handle" data-sort-handle tabindex="0" role="button" aria-label="Переместить категорию ${esc(c.name)}. Потяни или нажимай стрелки вверх и вниз">${icon('grip', 16)}</span>
@@ -75,7 +75,7 @@ export function categoryManager(kind, toggleKey, ui) {
       <button type="button" class="icon-btn" style="width:34px;height:34px;border:0;background:transparent" data-action="catDelete" data-id="${c.id}" aria-label="Удалить категорию: ${esc(c.name)}">${icon('trash', 15)}</button>
     </div>`).join('');
   return `<details class="card" ${ui[toggleKey] ? 'open' : ''} data-toggle="${toggleKey}">
-    <summary class="row between"><span>Категории</span><span class="small muted">${cats.length || 'нет'}</span></summary>
+    <summary class="row between"><span>${title}</span><span class="small muted">${cats.length || 'нет'}</span></summary>
     ${rows ? `<div class="sort-list" data-sortable="cats-${kind}">${rows}</div>${cats.length > 1 ? '<span class="small muted" style="padding:6px 0 0">Зажми категорию (или потяни за ⋮⋮) и перетащи — в таком порядке группы идут в списках.</span>' : ''}` : '<div class="small muted" style="padding:4px 0">Категорий пока нет</div>'}
     <form class="addbar" data-submit="catAdd" data-kind="${kind}" style="background:var(--card-2)">
       <label class="sr-only" for="newCat-${kind}">Новая категория</label>
