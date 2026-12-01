@@ -1,5 +1,6 @@
 // Состояние интерфейса (не сохраняется) и общие куски разметки.
-import { today, icon, esc } from './util.js';
+import { today, icon, esc, weekDays, WD_SHORT, fmtLongDate } from './util.js';
+import { status, isDue } from './logic.js';
 
 export const ui = {
   route: 'today',
@@ -44,4 +45,16 @@ export function habitIcon(h, size = 36) {
 export function checkBtn(pressed, action, data, label, square = false) {
   const attrs = Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
   return `<button class="check${square ? ' sq' : ''}" data-action="${action}" ${attrs} aria-pressed="${pressed}" aria-label="${esc(label)}"><span class="box">${icon('check', square ? 13 : 14)}</span></button>`;
+}
+
+// Кружки недели под названием привычки (настройка «Кружки недели под привычкой», v0.14.0).
+export function weekStrip(h, day = today()) {
+  const t = today();
+  const cells = weekDays(day).map((d, i) => {
+    const st = status(h.id, d);
+    const cls = st === 'done' ? 'on' : st === 'partial' ? 'part' : !isDue(h, d) ? 'off' : d > t ? 'future' : '';
+    const word = st === 'done' ? 'выполнено' : st === 'partial' ? 'частично' : !isDue(h, d) ? 'не по расписанию' : d > t ? 'впереди' : 'не выполнено';
+    return `<span class="wk${d === t ? ' today' : ''}" title="${fmtLongDate(d)}: ${word}"><b>${WD_SHORT[i]}</b><i class="${cls}"></i></span>`;
+  }).join('');
+  return `<span class="week-strip" role="img" aria-label="Неделя: ${weekDays(day).map((d) => { const st = status(h.id, d); return st === 'done' ? '✓' : st === 'partial' ? '½' : '·'; }).join(' ')}">${cells}</span>`;
 }

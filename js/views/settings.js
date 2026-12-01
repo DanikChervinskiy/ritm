@@ -70,9 +70,8 @@ export function render() {
       <span class="grow" style="font-weight:600">${esc(v)}${v === 'v' + VERSION ? ' <span class="small muted">· открыта сейчас</span>' : ''}</span>
       <a class="btn light sm" href="v/${esc(v)}/" target="_blank" rel="noopener">Открыть</a></div>`).join('');
 
-  return `
-  ${header('Настройки', 'Ритм · версия ' + VERSION)}
-  <span class="label" style="padding:4px 6px 0">Профиль</span>
+  const TABS = [
+    ['main', 'Основное', 'settings', () => `  <span class="label" style="padding:4px 6px 0">Профиль</span>
   <form class="card" data-submit="saveProfile" style="gap:10px">
     <label class="field"><span>Имя</span><input class="input" name="name" value="${esc(state.profile.name)}" placeholder="Как к тебе обращаться"></label>
     <div class="grid3" style="gap:10px">
@@ -83,17 +82,6 @@ export function render() {
     <button class="btn sm">Сохранить профиль</button>
   </form>
 
-  ${cloudCard()}
-
-  <span class="label" style="padding:8px 6px 0">Главная</span>
-  <section class="card" style="gap:0;padding:4px 14px">
-    ${sw('mergeToday', 'Привычки и задачи одним списком', state.settings.mergeToday ? 'на «Главной» одна карточка «На день»' : 'сейчас — отдельные карточки «Привычки» и «Задачи дня»')}
-  </section>
-
-  <span class="label" style="padding:8px 6px 0">Категории</span>
-  ${categoryManager('habit', 'habitCats', ui, 'Категории привычек')}
-  ${categoryManager('goal', 'goalCats', ui, 'Категории целей и задач')}
-
   <span class="label" style="padding:8px 6px 0">Внешний вид</span>
   <section class="card" style="gap:0;padding:4px 14px">
     <div class="list-row"><span class="grow" style="font-weight:500">Тема</span>
@@ -101,8 +89,20 @@ export function render() {
     <div class="list-row"><span class="grow" style="font-weight:500">Акцент</span>
       <div class="row" style="gap:4px">${ACCENTS.map(([c, n]) => `<button class="swatch" aria-pressed="${s.accent === c}" aria-label="Акцент: ${n}" data-action="setAccent" data-v="${c}"><i style="background:${c}"></i></button>`).join('')}</div></div>
   </section>
-
-  <span class="label" style="padding:8px 6px 0">Зал</span>
+`],
+    ['home', 'Главная', 'home', () => `  <span class="label" style="padding:8px 6px 0">Главная</span>
+  <section class="card" style="gap:0;padding:4px 14px">
+    ${sw('mergeToday', 'Привычки и задачи одним списком', state.settings.mergeToday ? 'на «Главной» одна карточка «На день»' : 'сейчас — отдельные карточки «Привычки» и «Задачи дня»')}
+    ${sw('weekDots', 'Кружки недели под привычкой', 'под названием каждой привычки — 7 кружков за неделю (на «Главной» и в «Привычках»)')}
+  </section>
+`],
+    ['cats', 'Категории', 'habits', () => `  <span class="label" style="padding:8px 6px 0">Категории</span>
+  ${categoryManager('habit', 'habitCats', ui, 'Категории привычек')}
+  ${categoryManager('goal', 'goalCats', ui, 'Категории целей и задач')}
+`],
+    ['cloud', 'Облако', 'refresh', () => `  ${cloudCard() || '<div class="empty">Облако не настроено</div>'}
+`],
+    ['gym', 'Зал', 'gym', () => `  <span class="label" style="padding:8px 6px 0">Зал</span>
   <section class="card" style="gap:0;padding:4px 14px">
     <div class="list-row"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Отдых по умолчанию</span><span class="small muted">между подходами</span></div>
       <label class="sr-only" for="restDef">Отдых по умолчанию</label>
@@ -117,8 +117,8 @@ export function render() {
     <div class="list-row"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Облако Xiaomi Home</span><span class="small muted">мышцы, вода, висц. жир и остальное</span></div><span class="small muted">скоро</span></div>
     <div class="list-row"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Сейчас</span><span class="small muted">ручной ввод и импорт CSV в разделе «Тело»</span></div><a class="btn light sm" href="#/body">Открыть</a></div>
   </section>
-
-  <span class="label" style="padding:8px 6px 0">Данные</span>
+`],
+    ['data', 'Данные', 'download', () => `  <span class="label" style="padding:8px 6px 0">Данные</span>
   <section class="card" style="gap:0;padding:4px 14px">
     <div class="list-row"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Экспорт</span><span class="small muted">все данные одним файлом JSON</span></div><button class="btn light sm" data-action="exportData">${icon('download', 16)}Скачать</button></div>
     <div class="list-row"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Импорт</span><span class="small muted">заменит текущие данные</span></div>
@@ -135,7 +135,13 @@ export function render() {
     <div class="list-row"><div class="grow stack" style="gap:1px"><span style="font-weight:600">Сейчас: ${VERSION}</span><span class="small muted">любую прошлую версию можно открыть ниже — данные общие</span></div>
       <a class="btn light sm" href="${REPO}/releases" target="_blank" rel="noopener">Что нового</a></div>
     ${vlist}
-  </section>`;
+  </section>`]
+  ];
+  const tab = TABS.find((x) => x[0] === ui.setTab) || TABS[0];
+  return `
+  ${header('Настройки', 'Ритм · версия ' + VERSION)}
+  <div class="set-tabs"><div class="chips" role="tablist" aria-label="Разделы настроек">${TABS.map(([k, n, ic]) => `<button class="chip" role="tab" aria-selected="${k === tab[0]}" aria-pressed="${k === tab[0]}" data-action="setTab" data-v="${k}">${icon(ic, 15)}${n}</button>`).join('')}</div></div>
+  ${tab[3]()}`;
 }
 
 const busy = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { console.error(e); toast(errText(e)); } };
@@ -159,6 +165,7 @@ function addWorkouts(data) {
 }
 
 export const actions = {
+  setTab(el) { ui.setTab = el.dataset.v; commit(() => {}); window.scrollTo(0, 0); },
   cloudGoogle() { busy(signInGoogle); },
   cloudEmail(form, e) {
     const email = form.email.value.trim(), pass = form.pass.value;

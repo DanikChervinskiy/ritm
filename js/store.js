@@ -14,7 +14,7 @@ function defaults() {
     schema: SCHEMA,
     appVersion: VERSION,
     profile: { name: '', height: null, birthYear: null, sex: '' },
-    settings: { theme: 'auto', accent: '#E8613C', restDefault: 90, autoTimer: true, sound: true, weekStart: 1, mergeToday: false },
+    settings: { theme: 'auto', accent: '#E8613C', restDefault: 90, autoTimer: true, sound: true, weekStart: 1, mergeToday: false, weekDots: false },
     habits: [
       { id: uid(), name: 'Утро без телефона', icon: 'phoneoff', perWeek: 7, created: today() },
       { id: uid(), name: 'Чтение 20 минут', icon: 'book', perWeek: 7, created: today() },

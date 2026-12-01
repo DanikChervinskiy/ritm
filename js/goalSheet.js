@@ -4,19 +4,21 @@ import { state, commit, uid } from './store.js';
 import { ui } from './ui.js';
 import { today, periodKey, periodTitle, esc, icon, parseNum, fmtLongDate, toast } from './util.js';
 import { categorySelect } from './categories.js';
-import { HORIZONS, REPEAT_TEXT, seriesOf, repeatMode, repeatChoices, weekdayOf, parentOptions } from './logic.js';
+import { HORIZONS, REPEAT_TEXT, seriesOf, repeatMode, repeatChoices, weekdayOf, parentOptions, materialize, monthDayIn, MONTH_DAY_TEXT } from './logic.js';
+import { addDays } from './util.js';
 
 const NOUN = { year: 'цель на год', month: 'цель на месяц', week: 'задача на неделю', day: 'задача на день' };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 // Открыть окно: horizon и day — для новой задачи; id — правка существующей.
 export function openSheet({ horizon = 'day', day = today(), id = null } = {}) {
+  if (id && !state.goals.some((x) => x.id === id)) commit((s) => materialize(s, id), { render: false }); // будущая копия
   const g = id ? state.goals.find((x) => x.id === id) : null;
   if (id && !g) return;
   const date = g ? (g.horizon === 'day' ? g.period : day) : day;
   ui.sheet = g
-    ? { id, horizon: g.horizon, day: date, title: g.title, cat: g.categoryId || '', repeat: repeatMode(g), target: g.target || '', parentId: g.parentId || '', anim: true }
-    : { id: null, horizon, day, title: '', cat: ui.goalNewCat || '', repeat: 'none', target: '', parentId: '', anim: true };
+    ? { id, horizon: g.horizon, day: date, title: g.title, cat: g.categoryId || '', repeat: repeatMode(g), mday: g.repeatEvery === 'month' ? g.repeatDay : Number(date.slice(8, 10)), target: g.target || '', parentId: g.parentId || '', anim: true }
+    : { id: null, horizon, day, title: '', cat: ui.goalNewCat || '', repeat: 'none', mday: Number(day.slice(8, 10)), target: '', parentId: '', anim: true };
   commit(() => {});
   requestAnimationFrame(() => { const t = document.getElementById('sheetTitle'); if (t && !g) t.focus(); });
 }
@@ -31,6 +33,7 @@ function grab() {
   sh.cat = f.categoryId.value === '__new' ? sh.cat : f.categoryId.value;
   if (f.date?.value) sh.day = f.date.value;
   sh.target = f.target.value;
+  if (f.mday) sh.mday = Number(f.mday.value);
   if (f.parentId) sh.parentId = f.parentId.value;
 }
 
@@ -43,8 +46,14 @@ export function goalSheet() {
   const isDay = hz === 'day';
   const repeatBlock = isDay
     ? `<div class="field"><span>Повтор</span>
-        <div class="rep-grid" role="radiogroup" aria-label="Повтор">${repeatChoices(sh.day).map(([k, n, sub]) => `
-          <button type="button" role="radio" aria-checked="${sh.repeat === k}" data-action="sheetRepeat" data-v="${k}"><b>${n}</b><span>${esc(sub)}</span></button>`).join('')}</div></div>`
+        <div class="rep-grid" role="radiogroup" aria-label="Повтор">${repeatChoices(sh.day).map(([k, n, sub]) => (k === 'month' ? [k, n, MONTH_DAY_TEXT(sh.mday)] : [k, n, sub])).map(([k, n, sub]) => `
+          <button type="button" role="radio" aria-checked="${sh.repeat === k}" data-action="sheetRepeat" data-v="${k}"><b>${n}</b><span>${esc(sub)}</span></button>`).join('')}</div></div>
+      ${sh.repeat === 'month' ? `<label class="field"><span>День месяца</span>
+        <select class="input" name="mday" data-change="sheetMday">
+          <optgroup label="Конец месяца">${[-1, -2, -3].map((v) => `<option value="${v}" ${sh.mday === v ? 'selected' : ''}>${v === -1 ? 'Последний день' : v === -2 ? 'Предпоследний день' : 'За 2 дня до конца'}</option>`).join('')}</optgroup>
+          <optgroup label="Число">${Array.from({ length: 31 }, (_, i) => i + 1).map((v) => `<option value="${v}" ${sh.mday === v ? 'selected' : ''}>${v}-е число</option>`).join('')}</optgroup>
+        </select></label>
+        <span class="small muted" style="margin-top:-4px">${esc(monthHint(sh.mday, sh.day))}</span>` : ''}`
     : `<div class="list-row" style="border:0;padding:0;min-height:44px"><div class="grow stack" style="gap:1px"><span style="font-weight:500">Повторять ${REPEAT_TEXT[hz]}</span><span class="small muted">${sh.repeat !== 'none' ? 'выполнил — в следующем периоде появится снова' : 'одноразовая'}</span></div>
         <button type="button" class="switch" role="switch" aria-checked="${sh.repeat !== 'none'}" aria-label="Повторять ${REPEAT_TEXT[hz]}" data-action="sheetRepeat" data-v="${sh.repeat !== 'none' ? 'none' : 'every'}"><span></span></button></div>`;
   const parents = parentOptions(hz, sh.day);
@@ -75,11 +84,23 @@ export function goalSheet() {
   </div>`;
 }
 
+// Первый день серии: выбранная дата или ближайший подходящий день после неё.
+function firstMonthDay(rd, from) {
+  for (let d = from, i = 0; i < 370; i++, d = addDays(d, 1)) if (Number(d.slice(8, 10)) === monthDayIn(rd, d)) return d;
+  return from;
+}
+function monthHint(rd, day) {
+  const first = firstMonthDay(rd, day);
+  const why = rd > 28 ? ` В месяце, где меньше ${rd} дней, — в последний день.` : rd < 0 ? ' Учитывается длина месяца: в феврале — тоже конец месяца.' : '';
+  return `Первый раз — ${fmtLongDate(first).toLowerCase()}.${why}`;
+}
+
 function close() { ui.sheet = null; commit(() => {}); }
 
 export const sheetActions = {
   sheetClose: close,
   sheetRepeat(el) { grab(); ui.sheet.repeat = el.dataset.v; commit(() => {}); },
+  sheetMday(el) { grab(); commit(() => {}); },
   sheetDate(el) { grab(); if (el.value) ui.sheet.day = el.value; commit(() => {}); },
   sheetSave(form) {
     grab();
@@ -87,7 +108,8 @@ export const sheetActions = {
     const title = sh.title.trim();
     if (!title) return;
     const hz = sh.horizon;
-    const day = hz === 'day' ? (sh.day || today()) : sh.day;
+    let day = hz === 'day' ? (sh.day || today()) : sh.day;
+    if (hz === 'day' && sh.repeat === 'month') day = firstMonthDay(sh.mday, day); // сдвинуть на нужное число
     const period = periodKey(hz, day);
     const t = parseNum(String(sh.target || ''));
     const target = t && t > 0 ? Math.round(t) : null;
@@ -100,7 +122,7 @@ export const sheetActions = {
       if (mode === 'none') { delete x.repeat; return; }
       x.repeat = true;
       if (hz === 'day' && mode === 'week') { x.repeatEvery = 'week'; x.repeatDay = weekdayOf(day); }
-      if (hz === 'day' && mode === 'month') { x.repeatEvery = 'month'; x.repeatDay = Number(day.slice(8, 10)); }
+      if (hz === 'day' && mode === 'month') { x.repeatEvery = 'month'; x.repeatDay = sh.mday; }
     };
     if (sh.id) {
       commit((s) => {

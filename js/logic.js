@@ -158,49 +158,93 @@ export const seriesOf = (g) => g.seriesId || g.id;
 // или 'month' (g.repeatDay = 1…31; если в месяце меньше дней — в последний день месяца).
 const WD_EVERY = ['по понедельникам', 'по вторникам', 'по средам', 'по четвергам', 'по пятницам', 'по субботам', 'по воскресеньям'];
 export const daysInMonth = (day) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0).getDate();
+// repeatDay у месячного повтора: 1…31 — число (в коротком месяце — последний день),
+// -1 — последний день месяца, -2 — предпоследний, -3 — третий с конца (v0.14.0).
+export const monthDayIn = (rd, day) => { const n = daysInMonth(day); return rd > 0 ? Math.min(rd, n) : Math.max(1, n + rd + 1); };
+export const MONTH_DAY_TEXT = (rd) => rd === -1 ? 'в последний день месяца' : rd === -2 ? 'в предпоследний день месяца' : rd === -3 ? 'за 2 дня до конца месяца' : `каждое ${rd}-е число`;
 export function repeatFits(g, day) {
   if (g.horizon !== 'day' || !g.repeatEvery) return true;
   if (g.repeatEvery === 'week') return weekdayOf(day) === g.repeatDay;
-  if (g.repeatEvery === 'month') return Number(day.slice(8, 10)) === Math.min(g.repeatDay, daysInMonth(day));
+  if (g.repeatEvery === 'month') return Number(day.slice(8, 10)) === monthDayIn(g.repeatDay, day);
   return true;
 }
 // Режим повтора: 'none' | 'every' (каждый период) | 'week' | 'month'.
 export const repeatMode = (g) => (!g.repeat ? 'none' : g.horizon === 'day' && g.repeatEvery ? g.repeatEvery : 'every');
 export function repeatLabel(g) {
   if (g.horizon === 'day' && g.repeatEvery === 'week') return WD_EVERY[g.repeatDay - 1] || 'каждую неделю';
-  if (g.horizon === 'day' && g.repeatEvery === 'month') return `каждое ${g.repeatDay}-е число`;
+  if (g.horizon === 'day' && g.repeatEvery === 'month') return MONTH_DAY_TEXT(g.repeatDay);
   return REPEAT_TEXT[g.horizon];
 }
 // Подписи режимов для задачи на дату day.
 export function repeatChoices(day) {
-  const wd = weekdayOf(day), dom = Number(day.slice(8, 10));
+  const wd = weekdayOf(day);
   return [['none', 'Один раз', 'только в этот день'], ['every', 'Каждый день', 'появляется снова каждый день'],
-    ['week', 'Каждую неделю', WD_EVERY[wd - 1]], ['month', 'Каждый месяц', `каждое ${dom}-е число${dom > 28 ? ' (в коротком месяце — последний день)' : ''}`]];
+    ['week', 'Каждую неделю', WD_EVERY[wd - 1]], ['month', 'Каждый месяц', 'выбери день ниже']];
 }
-export function ensureRepeats(s, day = today(), dry = false) {
-  const latest = new Map();
+// Для каждой повторяющейся серии — последняя её цель раньше периода p (основа для копии в p),
+// если в самом p цели этой серии ещё нет.
+function repeatBases(s, horizon, p) {
+  const latest = new Map(), has = new Set();
   for (const g of s.goals) {
+    if (horizon && g.horizon !== horizon) continue;
+    const pp = periodKey(g.horizon, p.day);
     const k = g.horizon + '|' + seriesOf(g);
+    if (g.period === pp) { has.add(k); continue; }
+    if (g.period > pp) continue;
     const cur = latest.get(k);
     if (!cur || g.period > cur.period) latest.set(k, g);
   }
+  return [...latest.entries()].filter(([k, g]) => g.repeat && !has.has(k) && repeatFits(g, p.day)).map(([, g]) => g);
+}
+const copyOf = (g, period) => ({
+  id: seriesOf(g) + '~' + period, title: g.title, horizon: g.horizon, period, target: g.target || null, current: 0, done: false,
+  parentId: null, created: g.created || 0, repeat: true, seriesId: seriesOf(g), ...(g.categoryId ? { categoryId: g.categoryId } : {}),
+  ...(g.repeatEvery ? { repeatEvery: g.repeatEvery, repeatDay: g.repeatDay } : {})
+});
+// В текущем периоде создаём копии повторяющихся целей (один раз). Пропущенные периоды не заполняются.
+export function ensureRepeats(s, day = today(), dry = false) {
   let n = 0;
-  for (const g of latest.values()) {
-    if (!g.repeat) continue;
-    const p = periodKey(g.horizon, day);
-    if (g.period >= p) continue;
-    if (!repeatFits(g, day)) continue; // задача дня по дням недели / числу месяца — не в этот день
-    const id = seriesOf(g) + '~' + p;
-    if (s.goals.some((x) => x.id === id)) continue;
+  for (const g of repeatBases(s, null, { day })) {
+    const c = copyOf(g, periodKey(g.horizon, day));
+    if (s.goals.some((x) => x.id === c.id)) continue;
     n++;
-    if (dry) continue;
-    s.goals.push({
-      id, title: g.title, horizon: g.horizon, period: p, target: g.target || null, current: 0, done: false,
-      parentId: null, created: g.created || 0, repeat: true, seriesId: seriesOf(g), ...(g.categoryId ? { categoryId: g.categoryId } : {}),
-      ...(g.repeatEvery ? { repeatEvery: g.repeatEvery, repeatDay: g.repeatDay } : {})
-    });
+    if (!dry) s.goals.push(c);
   }
   return n;
+}
+// Будущие периоды (v0.14.0): повторяющиеся цели видны заранее — как «предпросмотр» (virtual: true).
+// Отметить/изменить такую цель — она сначала становится настоящей (materialize).
+export function previewGoals(horizon, day) {
+  const p = periodKey(horizon, day);
+  if (p <= periodKey(horizon, today())) return [];
+  return repeatBases(state, horizon, { day }).map((g) => ({ ...copyOf(g, p), virtual: true }));
+}
+export function goalsForView(horizon, day) {
+  return [...goalsFor(horizon, day), ...previewGoals(horizon, day)];
+}
+// Если id — предпросмотр будущей копии, создать её в состоянии s. Возвращает цель или null.
+export function materialize(s, id) {
+  const ex = s.goals.find((x) => x.id === id);
+  if (ex) return ex;
+  const i = id.lastIndexOf('~');
+  if (i < 0) return null;
+  const period = id.slice(i + 1);
+  const horizon = /^\d{4}$/.test(period) ? 'year' : /^\d{4}-\d{2}$/.test(period) ? 'month' : /W/.test(period) ? 'week' : 'day';
+  const day = horizon === 'day' ? period : null;
+  const v = (day ? previewGoals('day', day) : HORIZON_DAYS(horizon, period).flatMap((d) => previewGoals(horizon, d))).find((x) => x.id === id);
+  if (!v) return null;
+  delete v.virtual;
+  s.goals.push(v);
+  return v;
+}
+// Любой день внутри периода (для поиска предпросмотра).
+function HORIZON_DAYS(horizon, period) {
+  if (horizon === 'year') return [period + '-07-01'];
+  if (horizon === 'month') return [period + '-15'];
+  // неделя: перебираем дни вокруг — достаточно найти один день с этим ключом
+  const [y, w] = period.split('-W').map(Number);
+  const jan4 = new Date(y, 0, 4); const mon = new Date(jan4); mon.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (w - 1) * 7 + 2);
+  return [today(mon)];
 }
 
 export const HORIZONS = [

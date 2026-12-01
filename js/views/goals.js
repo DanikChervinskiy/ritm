@@ -3,7 +3,7 @@ import { ui, header, checkBtn } from '../ui.js';
 import { today, periodKey, periodTitle, shiftDay, esc, icon, parseNum, plural, parseDate, weekDays, fmtShortDate, toast } from '../util.js';
 import { renderGrouped } from '../categories.js';
 import { openSheet } from '../goalSheet.js';
-import { goalsFor, goalProgress, isGoalDone, HORIZONS, parentOptions, REPEAT_TEXT, seriesOf, repeatLabel } from '../logic.js';
+import { goalsForView, materialize, goalProgress, isGoalDone, HORIZONS, parentOptions, REPEAT_TEXT, seriesOf, repeatLabel } from '../logic.js';
 
 // Границы календарного периода: весь год, весь месяц, неделя пн–вс, день.
 function bounds(hz, day) {
@@ -30,7 +30,7 @@ function timeInfo(hz, day) {
 export function render() {
   const hz = ui.goalsHorizon;
   const day = ui.goalsDay;
-  const items = goalsFor(hz, day).sort((a, b) => Number(isGoalDone(a)) - Number(isGoalDone(b)) || a.created - b.created);
+  const items = goalsForView(hz, day).sort((a, b) => Number(isGoalDone(a)) - Number(isGoalDone(b)) || a.created - b.created);
   const avg = items.length ? items.reduce((a, g) => a + goalProgress(g), 0) / items.length : 0;
   const doneN = items.filter(isGoalDone).length;
   const isCurrent = periodKey(hz, day) === periodKey(hz, today());
@@ -93,16 +93,17 @@ export const actions = {
   goalsTab(el) { ui.goalsHorizon = el.dataset.h; commit(() => {}); },
   goalsShift(el) { ui.goalsDay = shiftDay(ui.goalsHorizon, ui.goalsDay, Number(el.dataset.d)); commit(() => {}); },
   goalsNow() { ui.goalsDay = today(); commit(() => {}); },
-  goalToggle(el) { commit((s) => { const g = s.goals.find((x) => x.id === el.dataset.id); if (g) g.done = !g.done; }); },
+  goalToggle(el) { commit((s) => { const g = materialize(s, el.dataset.id); if (g) g.done = !g.done; }); },
   goalStep(el) {
     commit((s) => {
-      const g = s.goals.find((x) => x.id === el.dataset.id);
+      const g = materialize(s, el.dataset.id);
       if (g) g.current = Math.max(0, (g.current || 0) + Number(el.dataset.d));
     });
   },
   goalNew() { openSheet({ horizon: ui.goalsHorizon, day: ui.goalsDay }); },
   // Повтор включается/выключается для всей серии: выключил — новые копии больше не появятся.
   goalRepeat(el) {
+    if (!state.goals.some((x) => x.id === el.dataset.id)) commit((s) => materialize(s, el.dataset.id), { render: false });
     const g = state.goals.find((x) => x.id === el.dataset.id);
     if (!g) return;
     const on = !g.repeat;
@@ -112,6 +113,7 @@ export const actions = {
     toast(on ? `Будет повторяться ${REPEAT_TEXT[g.horizon]}` : 'Теперь одноразовая');
   },
   goalDelete(el) {
+    if (!state.goals.some((x) => x.id === el.dataset.id)) commit((s) => materialize(s, el.dataset.id), { render: false });
     const g = state.goals.find((x) => x.id === el.dataset.id);
     if (!g || !confirm(g.repeat ? `Удалить «${g.title}»? Повтор тоже выключится — в следующих периодах её не будет.` : `Удалить «${g.title}»?`)) return;
     commit((s) => {

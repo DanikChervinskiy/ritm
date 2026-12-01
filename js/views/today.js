@@ -1,9 +1,9 @@
 import { state, commit } from '../store.js';
-import { ui, header, checkBtn, habitBtn, habitIcon } from '../ui.js';
+import { ui, header, checkBtn, habitBtn, habitIcon, weekStrip } from '../ui.js';
 import { today, weekDays, parseDate, WD_SHORT, fmtLongDate, esc, icon, ring, plural, num } from '../util.js';
 import { renderGrouped } from '../categories.js';
 import { openSheet } from '../goalSheet.js';
-import { status, showsOn, daysLabel, hasDays, dayProgress, streak, weekCount, goalsFor, isGoalDone, repeatLabel } from '../logic.js';
+import { status, showsOn, daysLabel, hasDays, dayProgress, streak, weekCount, goalsForView, materialize, isGoalDone, repeatLabel } from '../logic.js';
 
 export function render() {
   const sel = ui.selDay;
@@ -31,12 +31,12 @@ export function render() {
       return `<div class="list-row">
         ${habitIcon(h, 36)}
         <div class="grow stack" style="gap:1px"><span style="font-weight:600" class="${st === 'done' ? 'done-text' : ''}">${esc(h.name)}</span>
-          <span class="small muted">${st === 'partial' ? '<span class="part-tag">частично · </span>' : ''}${meta}</span></div>
+          <span class="small muted">${st === 'partial' ? '<span class="part-tag">частично · </span>' : ''}${meta}</span>${state.settings.weekDots ? weekStrip(h, sel) : ''}</div>
         ${habitBtn(h, sel, st)}
       </div>`;
   }
 
-  const tasks = goalsFor('day', sel).sort((a, b) => Number(isGoalDone(a)) - Number(isGoalDone(b)) || a.created - b.created);
+  const tasks = goalsForView('day', sel).sort((a, b) => Number(isGoalDone(a)) - Number(isGoalDone(b)) || a.created - b.created);
   const taskRow = (g) => {
     const done = isGoalDone(g);
     const rep = g.repeat ? `<span class="small row" style="gap:3px;color:var(--accent)">${icon('refresh', 11)}${repeatLabel(g)}</span>` : '';
@@ -98,7 +98,7 @@ export function render() {
 
 export const actions = {
   selDay(el) { ui.selDay = el.dataset.day; commit(() => {}); },
-  toggleTask(el) { commit((s) => { const g = s.goals.find((x) => x.id === el.dataset.id); if (g) g.done = !g.done; }); },
+  toggleTask(el) { commit((s) => { const g = materialize(s, el.dataset.id); if (g) g.done = !g.done; }); },
   taskNew() { openSheet({ horizon: 'day', day: ui.selDay }); },
   taskEdit(el) { openSheet({ id: el.dataset.id }); }
 };
